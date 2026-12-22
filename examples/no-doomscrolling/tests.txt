@@ -1,0 +1,19 @@
+# The same expectations for all three versions.
+
+# Whole sites, and everything below them
+blocked  https://www.tiktok.com/foryou
+blocked  https://x.com/home
+blocked  https://old.reddit.com/r/all/
+blocked  http://facebook.com/
+blocked  wss://gateway.instagram.com/live
+
+# Part of a site
+blocked  https://www.youtube.com/shorts/abc123
+allowed  https://www.youtube.com/watch?v=abc123
+
+# Everything else is left alone
+allowed  https://example.com/
+allowed  https://www.netflix.com/browse
+allowed  https://en.wikipedia.org/wiki/Doomscrolling
+allowed  https://www.google.com/search?q=reddit.com
+allowed  https://reddit.com.example.org/

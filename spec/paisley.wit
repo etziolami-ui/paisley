@@ -1,0 +1,157 @@
+/// Paisley: open plugins for any browser.
+///
+/// Every interface except the last two is a part: a group of calls that plugins can make, which a browser may
+/// or may not support. Plugins see it as a global object with the same name. A line that starts with "Needs:"
+/// names the permission a person has to approve first.
+///
+/// `messages` is what the browser and the sidecar say to each other. `plugin-process` is what the sidecar and an
+/// engine program say to each other. An engine program runs one plugin and then exits. Browsers bring their own.
+///
+/// This file is the source of truth. The Rust types in `crates/paisley-wire/src/generated.rs` and the SDKs'
+/// `sdk/javascript/paisley.d.ts` and `sdk/rust/src/generated.rs` are generated from it with
+/// `cargo run -p paisley-gen`.
+/// How these types become bytes is in `SPEC.md`.
+package paisley:plugins@0.1.0;
+
+/// Decide what happens to requests before they are sent.
+interface requests {
+  /// Refuse every request whose address matches one of these patterns.
+  ///
+  /// Patterns look like `*://*.example.com/*`. The browser keeps the rules and checks them itself, so they
+  /// stay in force after the plugin has finished. Either every pattern is accepted or none is.
+  ///
+  /// Needs: requests:block
+  block: func(patterns: list<string>);
+}
+
+interface messages {
+  enum error-code {
+    /// The person didn't approve the permission this call needs.
+    not-allowed,
+    /// This browser doesn't have this call.
+    not-supported,
+    bad-argument,
+    /// Over one of the browser's limits. Nothing was changed.
+    too-many,
+    failed,
+  }
+
+  record error {
+    code: error-code,
+    message: string,
+  }
+
+  record limits {
+    /// The most memory one plugin process may allocate.
+    memory-bytes: u64,
+    /// The longest a plugin may run without giving up control.
+    turn-millis: u32,
+  }
+
+  /// Always the first message, and the first one after `restarted`.
+  record hello {
+    version: u32,
+    limits: limits,
+  }
+
+  record start {
+    /// Chosen by the browser. It names the plugin in every later message.
+    plugin: u32,
+    /// Its ending says what `source` is: `.ts`, `.js` or `.wasm`.
+    file-name: string,
+    source: list<u8>,
+  }
+
+  record reply {
+    plugin: u32,
+    call: u32,
+    /// The call's result as bytes, or why it failed.
+    outcome: result<list<u8>, error>,
+  }
+
+  variant to-sidecar {
+    hello(hello),
+    start(start),
+    /// Stop this plugin and forget it.
+    stop(u32),
+    reply(reply),
+  }
+
+  record plugin-call {
+    /// Filled in by the sidecar. A plugin can't say who it is.
+    plugin: u32,
+    call: u32,
+    /// The part and the function, such as `requests.block`.
+    name: string,
+    arguments: list<u8>,
+  }
+
+  record log {
+    plugin: u32,
+    text: string,
+  }
+
+  enum stop-reason {
+    /// It ran to the end with nothing left to wait for. Its rules stay in force.
+    finished,
+    /// It threw an error that it didn't catch.
+    threw,
+    too-slow,
+    out-of-memory,
+    crashed,
+  }
+
+  record stopped {
+    plugin: u32,
+    reason: stop-reason,
+    message: string,
+    /// The sidecar is starting it again by itself, which it does once.
+    will-restart: bool,
+  }
+
+  variant to-browser {
+    /// The sidecar is ready. Carries its version of this file.
+    hello(u32),
+    /// The sidecar crashed and came back empty. Send `hello` again, then `start` for each running plugin.
+    restarted,
+    call(plugin-call),
+    log(log),
+    stopped(stopped),
+  }
+}
+
+interface plugin-process {
+  use messages.{error, limits};
+
+  record run {
+    file-name: string,
+    source: list<u8>,
+    limits: limits,
+  }
+
+  record answer {
+    call: u32,
+    outcome: result<list<u8>, error>,
+  }
+
+  variant to-plugin {
+    run(run),
+    answer(answer),
+  }
+
+  record local-call {
+    call: u32,
+    name: string,
+    arguments: list<u8>,
+  }
+
+  variant from-plugin {
+    call(local-call),
+    log(string),
+    /// It gave up control and is waiting for an answer.
+    waiting,
+    finished,
+    threw(string),
+    too-slow,
+  }
+}

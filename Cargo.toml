@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "sdk/rust"]
+# Plugins are built for Wasm, each on its own.
+exclude = ["examples", "templates"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+paisley-wire = { path = "crates/paisley-wire" }
+paisley-browser = { path = "crates/paisley-browser" }
+paisley-engine = { path = "crates/paisley-engine" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[profile.dev]
+debug = 1

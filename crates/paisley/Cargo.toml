@@ -1,0 +1,21 @@
+[package]
+name = "paisley"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Paisley's sidecar and the plugin author's command line"
+
+[dependencies]
+paisley-wire.workspace = true
+paisley-browser.workspace = true
+
+[[bin]]
+name = "paisley"
+path = "src/main.rs"
+
+# An engine that misbehaves on purpose, for tests/sidecar.rs.
+[[bin]]
+name = "fake-engine"
+path = "tests/fake_engine.rs"
+test = false

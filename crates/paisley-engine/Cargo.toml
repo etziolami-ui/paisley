@@ -1,0 +1,10 @@
+[package]
+name = "paisley-engine"
+description = "Turns a JavaScript engine into a program that runs one Paisley plugin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+paisley-wire.workspace = true
