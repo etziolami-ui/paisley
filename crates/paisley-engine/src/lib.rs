@@ -8,11 +8,16 @@
 //!
 //! `runtime.js` holds everything a plugin sees, so an engine only has to run scripts and pass text back and forth.
 //!
+//! The memory limit needs the `count-memory` feature, which installs a global allocator that counts what the program
+//! allocates. It is off by default, because it applies to the whole program that links this crate. Without it, an
+//! engine has to keep plugins within their memory limit some other way.
+//!
 //! INDEX (find a section with `grep tag:NAME`)
 //!   tag:ENGINE   the trait to implement
 //!   tag:PROGRAM  start, take turns, stop
 //!   tag:RUNTIME  what `runtime.js` is given and what it sends
 
+#[cfg(feature = "count-memory")]
 mod limits;
 
 use paisley_wire::{
@@ -67,13 +72,14 @@ pub fn from_script(bytes: Vec<u8>) {
 /// How many calls may wait for an answer at once.
 const WAITING_LIMIT: usize = 1_000;
 /// How many bytes a plugin may print each turn.
-const PRINT_LIMIT: usize = 64 << 10;
+pub const PRINT_LIMIT: usize = 64 << 10;
 
 /// Run the plugin that the sidecar sends on stdin, then return.
 pub fn run(new_engine: fn(Arc<AtomicBool>) -> Box<dyn Engine>) -> io::Result<()> {
     let Some(ToPlugin::Run(run)) = receive(&mut io::stdin().lock())? else {
         return Ok(());
     };
+    #[cfg(feature = "count-memory")]
     limits::set_memory_limit(run.limits.memory_bytes);
     // Deep recursion in a plugin has to reach the engine's own limit before it reaches the end of the stack.
     let plugin = thread::Builder::new().stack_size(1 << 30).spawn(move || run_plugin(&run, new_engine))?;
@@ -92,7 +98,7 @@ fn run_plugin(run: &Run, new_engine: fn(Arc<AtomicBool>) -> Box<dyn Engine>) -> 
         };
         engine.set_plugin(&run.file_name, source);
     }
-    let mut uncaught = engine.run_script(&runtime(is_wasm));
+    let mut uncaught = engine.run_script(&script(is_wasm));
     if is_wasm && uncaught.is_none() {
         uncaught = engine.call_back(&as_text(b'w', &run.source));
     }
@@ -187,12 +193,13 @@ impl Clock {
 // ==========================================================================================
 
 /// A message for the function that `runtime.js` gave to `host`: what it is, then its bytes, one character each.
-fn as_text(kind: u8, bytes: &[u8]) -> String {
+pub fn as_text(kind: u8, bytes: &[u8]) -> String {
     std::iter::once(&kind).chain(bytes).map(|byte| char::from(*byte)).collect()
 }
 
-/// `runtime.js`, called with the engine's `host` and the calls from `paisley.wit`.
-fn runtime(is_wasm: bool) -> String {
+/// `runtime.js`, called with a function named `host` and the calls from `paisley.wit`: the script every engine runs
+/// before the plugin. Its `import("paisley:plugin")` loads the plugin.
+pub fn script(is_wasm: bool) -> String {
     let functions = CALLS.iter().map(|function| {
         let result = function.result.as_ref().map_or("null".into(), describe);
         let (part, name) = (function.part, function.name);

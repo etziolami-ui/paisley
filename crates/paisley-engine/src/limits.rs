@@ -1,7 +1,8 @@
 //! The memory limit. An engine program counts what it allocates and stops at the limit, because macOS doesn't
 //! enforce the operating system's own one.
 //!
-//! A browser that is its own engine has this allocator too. It counts nothing until a plugin sets a limit.
+//! Only with the `count-memory` feature, because it becomes the allocator of the whole program. It counts nothing until a
+//! plugin sets a limit.
 
 use std::{
     alloc::{GlobalAlloc, Layout, System},
