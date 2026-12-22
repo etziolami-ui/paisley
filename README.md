@@ -28,22 +28,27 @@ await requests.block(["*://*.tiktok.com/*", "*://*.youtube.com/shorts/*"]);
 - **You pick every drop.** A plugin can only make the calls you said yes to, and it runs in its own process.
 - **Pages never wait.** A plugin hands over its rules once and closes. The browser does the rest.
 
-This is an early version. So far, blocking requests is the only thing a plugin can do.
+This is an early version. So far, blocking requests is the only thing a plugin can do, and only `paisley test` runs
+plugins: no browser asks you to approve them yet.
 
 <img src="assets/trim.svg" alt="" width="100%">
 
 ## Make a plugin
 
-Plugins run on [Tab.](https://gettab.dev), a browser with its own engine. If you already have it, skip the first line.
-Paisley itself is one file of about 1 MB, and it needs nothing that Tab. doesn't:
+Plugins run on [Tab.](https://gettab.dev) 0.1.3242 or newer, a browser with its own engine. That version isn't
+released yet. Until it is, Paisley tells you that your Tab. is too old.
+
+Paisley finds Tab. as `kingmaker` on your PATH or in `~/.local/bin`. If yours is somewhere else, add `--tab` and its
+path to the commands below. There is no download of Paisley yet, so build it from this repository with
+[Rust](https://rustup.rs) and put it on your PATH:
 
 ```sh
-curl -fsSL https://gettab.dev/install.sh | sh
-curl -fL --create-dirs -o ~/.local/bin/paisley https://github.com/etziolami-ui/paisley/releases/latest/download/paisley-$(uname -s)-$(uname -m)
-chmod +x ~/.local/bin/paisley
+cargo build --release -p paisley
+cp target/release/paisley ~/.local/bin/
 ```
 
-That is for Linux. On a Mac, build Paisley with Rust for now: `cargo install --git https://github.com/etziolami-ui/paisley paisley --bin paisley`.
+Paisley runs each plugin in a Tab. of its own, with no window and no network, and stops it when it takes too long or
+uses too much memory. Tab. doesn't know about Paisley: Paisley drives it through Tab.'s agent interface.
 
 Now make a plugin and test it:
 
@@ -85,8 +90,9 @@ question before each request. The example at the top of that file is all of it. 
 can speak the messages in [`SPEC.md`](spec/SPEC.md) instead.
 
 Plugins can run on your own engine too. Link [`paisley-engine`](crates/paisley-engine/src/lib.rs), write three
-functions, and call it when your browser is started with `--paisley-engine`. Then check that every plugin gets the same
-answers it would get anywhere else:
+functions, and call it when your browser is started with `--paisley-engine`. Turn on its `count-memory` feature in that
+program, so plugins stay within their memory. Then check that every plugin gets the same answers it would get anywhere
+else:
 
 ```sh
 paisley check-engine --engine my-browser
@@ -99,7 +105,7 @@ paisley check-engine --engine my-browser
 | Folder | What it is |
 |---|---|
 | `spec` | The standard: the calls, the messages, and how they become bytes |
-| `crates/paisley` | The sidecar, and the commands above |
+| `crates/paisley` | The sidecar, the commands above, and what runs plugins on Tab. |
 | `crates/paisley-browser` | What a browser links |
 | `crates/paisley-engine` | What an engine links |
 | `sdk` | What plugins use, for JavaScript, TypeScript and Rust |
