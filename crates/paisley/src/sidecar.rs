@@ -6,13 +6,13 @@
 //!   tag:ROUTER   which plugin a message is for, and which one it came from
 //!   tag:PLUGIN   one engine program: starting it, watching it, saying why it stopped
 
+use crate::engine::Engine;
 use paisley_wire::{
     from_bytes, read_frame, receive, send, write_frame, Answer, FromPlugin, Limits, LocalCall, Log, PluginCall, Run,
-    Start, StopReason, Stopped, ToBrowser, ToPlugin, ToSidecar, ENGINE_FLAG, OUT_OF_MEMORY, VERSION,
+    Start, StopReason, Stopped, ToBrowser, ToPlugin, ToSidecar, OUT_OF_MEMORY, VERSION,
 };
 use std::{
     collections::HashMap,
-    ffi::OsStr,
     io,
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
@@ -38,7 +38,7 @@ enum StarterEvent {
     RouterGone(u32),
 }
 
-pub fn starter(engine: &OsStr) -> io::Result<()> {
+pub fn starter(engine: &Engine) -> io::Result<()> {
     let (events, inbox) = mpsc::channel();
     let browser = events.clone();
     thread::spawn(move || {
@@ -94,11 +94,11 @@ pub fn starter(engine: &OsStr) -> io::Result<()> {
     Ok(())
 }
 
-fn start_router(engine: &OsStr, run: u32, events: &Sender<StarterEvent>) -> io::Result<(Child, ChildStdin)> {
+fn start_router(engine: &Engine, run: u32, events: &Sender<StarterEvent>) -> io::Result<(Child, ChildStdin)> {
     let mut child = Command::new(std::env::current_exe()?)
         .arg("router")
-        .arg("--engine")
-        .arg(engine)
+        .arg(engine.flag())
+        .arg(engine.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
@@ -129,7 +129,7 @@ enum Event {
     PluginGone(u32, u32),
 }
 
-pub fn router(engine: &OsStr) -> io::Result<()> {
+pub fn router(engine: &Engine) -> io::Result<()> {
     let (events, inbox) = mpsc::channel();
     let browser = events.clone();
     thread::spawn(move || {
@@ -207,7 +207,7 @@ fn run_plugin(
     start: Start,
     process: u32,
     is_second_try: bool,
-    engine: &OsStr,
+    engine: &Engine,
     limits: &Limits,
     events: &Sender<Event>,
 ) -> io::Result<()> {
@@ -215,7 +215,7 @@ fn run_plugin(
     match Plugin::spawn(start, process, is_second_try, engine, limits, events) {
         Ok(plugin) => drop(plugins.insert(id, plugin)),
         Err(error) => {
-            let message = format!("the engine {engine:?} couldn't be started: {error}");
+            let message = format!("the engine {:?} couldn't be started: {error}", engine.path());
             let reason = StopReason::Crashed;
             tell(&ToBrowser::Stopped(Stopped { plugin: id, reason, message, will_restart: false }))?;
         }
@@ -251,18 +251,13 @@ impl Plugin {
         start: Start,
         process: u32,
         is_second_try: bool,
-        engine: &OsStr,
+        engine: &Engine,
         limits: &Limits,
         events: &Sender<Event>,
     ) -> io::Result<Plugin> {
-        // It gets no arguments and no environment, so it learns nothing about the person or the machine from us.
-        let mut child = Command::new(engine)
-            .arg(ENGINE_FLAG)
-            .env_clear()
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
+        // It gets no other arguments and no environment, so it learns nothing about the person or the machine from us.
+        let mut child =
+            engine.command()?.env_clear().stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
         let mut output = child.stdout.take().expect("stdout is piped");
         let mut pipe = child.stdin.take().expect("stdin is piped");
         let (input, messages) = mpsc::channel::<ToPlugin>();

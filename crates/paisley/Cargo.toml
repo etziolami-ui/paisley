@@ -9,6 +9,7 @@ description = "Paisley's sidecar and the plugin author's command line"
 [dependencies]
 paisley-wire.workspace = true
 paisley-browser.workspace = true
+paisley-engine.workspace = true
 
 [[bin]]
 name = "paisley"

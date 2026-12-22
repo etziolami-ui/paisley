@@ -4,6 +4,7 @@ mod author;
 mod engine;
 mod pretend;
 mod sidecar;
+mod tab;
 
 use std::{env, ffi::OsString, process::ExitCode};
 
@@ -23,8 +24,9 @@ Make a browser or an engine:
   paisley sidecar               what a browser starts
   paisley check-engine          does an engine run plugins the way every other one does?
 
-Plugins run on Tab., the browser from https://gettab.dev. To use another engine, give
-its program with --engine or in PAISLEY_ENGINE.
+Plugins run on Tab., the browser from https://gettab.dev, 0.1.3242 or newer. To use a Tab.
+that isn't on your PATH, give its program with --tab. To use another engine, give its
+program with --engine or in PAISLEY_ENGINE.
 ";
 
 fn main() -> ExitCode {
@@ -43,10 +45,13 @@ fn main() -> ExitCode {
         "check" => author::check(rest),
         "test" => engine().and_then(|engine| author::test(rest, &engine)),
         "check-engine" => engine().and_then(|engine| pretend::check_engine(&engine)),
-        "sidecar" => {
-            engine().and_then(|engine| sidecar::starter(engine.as_os_str()).map_err(|error| error.to_string()))
-        }
-        "router" => engine().and_then(|engine| sidecar::router(engine.as_os_str()).map_err(|error| error.to_string())),
+        "sidecar" => engine().and_then(|engine| sidecar::starter(&engine).map_err(|error| error.to_string())),
+        "router" => engine().and_then(|engine| sidecar::router(&engine).map_err(|error| error.to_string())),
+        // What the sidecar starts for each plugin when the engine is Tab.
+        "tab-engine" => match rest.first() {
+            Some(tab) => tab::engine(std::path::Path::new(tab)).map_err(|error| error.to_string()),
+            None => Err("tab-engine needs the path of Tab.".into()),
+        },
         "help" | "--help" | "-h" => {
             print!("{HELP}");
             Ok(())

@@ -1,6 +1,6 @@
 //! What a plugin author types: `new`, `build`, `check` and `test`.
 
-use crate::pretend::Pretend;
+use crate::{engine::Engine, pretend::Pretend};
 use paisley_browser::{Limits, Manifest, State, StopReason};
 use std::{
     env,
@@ -100,7 +100,7 @@ fn explain(need: &str) -> &str {
     }
 }
 
-pub fn test(arguments: &[OsString], engine: &Path) -> Result<(), String> {
+pub fn test(arguments: &[OsString], engine: &Engine) -> Result<(), String> {
     let is_address = |argument: &OsString| argument.to_str().is_some_and(|text| text.contains("://"));
     let (addresses, plugins): (Vec<_>, Vec<_>) = arguments.iter().partition(|argument| is_address(argument));
     if plugins.len() > 1 {
