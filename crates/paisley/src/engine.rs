@@ -90,7 +90,7 @@ pub fn find_tab() -> Result<Engine, String> {
     for (index, tab) in places.into_iter().filter(|place| place.is_file()).enumerate() {
         let why = match tab::can_run_plugins(&tab) {
             Ok(true) => return Ok(Engine::Tab(tab)),
-            Ok(false) => format!("is too old to run plugins, which need Tab. 0.1.3242 or newer. {GET_TAB}"),
+            Ok(false) => format!("is too old to run plugins, which need Tab. 0.1.3260 or newer. {GET_TAB}"),
             Err(error) => format!("couldn't be started: {error}"),
         };
         if index == 0 {

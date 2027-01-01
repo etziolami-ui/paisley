@@ -35,17 +35,17 @@ plugins: no browser asks you to approve them yet.
 
 ## Make a plugin
 
-Plugins run on [Tab.](https://gettab.dev) 0.1.3242 or newer, a browser with its own engine. That version isn't
-released yet. Until it is, Paisley tells you that your Tab. is too old.
-
-Paisley finds Tab. as `kingmaker` on your PATH or in `~/.local/bin`. If yours is somewhere else, add `--tab` and its
-path to the commands below. There is no download of Paisley yet, so build it from this repository with
-[Rust](https://rustup.rs) and put it on your PATH:
+Plugins run on [Tab.](https://gettab.dev) 0.1.3260 or newer, a browser with its own engine. If you already have that,
+skip the first line. Paisley itself is one file of about 1 MB, and it needs nothing that Tab. doesn't:
 
 ```sh
-cargo build --release -p paisley
-cp target/release/paisley ~/.local/bin/
+curl -fsSL https://gettab.dev/install.sh | sh
+curl -fL --create-dirs -o ~/.local/bin/paisley https://github.com/etziolami-ui/paisley/releases/latest/download/paisley-$(uname -s)-$(uname -m)
+chmod +x ~/.local/bin/paisley
 ```
+
+The download is for Linux on x86_64. Paisley finds Tab. as `kingmaker` on your PATH or in `~/.local/bin`. If yours is
+somewhere else, add `--tab` and its path to the commands below.
 
 Paisley runs each plugin in a Tab. of its own, with no window and no network, and stops it when it takes too long or
 uses too much memory. Tab. doesn't know about Paisley: Paisley drives it through Tab.'s agent interface.
@@ -95,7 +95,7 @@ program, so plugins stay within their memory. Then check that every plugin gets 
 else:
 
 ```sh
-paisley check-engine --engine my-browser
+paisley check-engine --engine ./my-browser
 ```
 
 <img src="assets/trim.svg" alt="" width="100%">

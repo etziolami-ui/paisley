@@ -24,7 +24,7 @@ Make a browser or an engine:
   paisley sidecar               what a browser starts
   paisley check-engine          does an engine run plugins the way every other one does?
 
-Plugins run on Tab., the browser from https://gettab.dev, 0.1.3242 or newer. To use a Tab.
+Plugins run on Tab., the browser from https://gettab.dev, 0.1.3260 or newer. To use a Tab.
 that isn't on your PATH, give its program with --tab. To use another engine, give its
 program with --engine or in PAISLEY_ENGINE.
 ";
