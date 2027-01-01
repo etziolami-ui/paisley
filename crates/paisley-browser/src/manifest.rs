@@ -13,6 +13,7 @@ pub struct Manifest {
 }
 
 const NAME_LIMIT: usize = 80;
+const FIELD_LIMIT: usize = 64;
 
 impl Manifest {
     /// `file_name` ends in `.ts`, `.js` or `.wasm`.
@@ -189,6 +190,9 @@ impl Parser<'_> {
         if self.eat("{") {
             let mut fields: Vec<(String, Value)> = Vec::new();
             while !self.closes("}")? {
+                if fields.len() == FIELD_LIMIT {
+                    return Err(self.error("this object has too many fields"));
+                }
                 let key = if self.rest.starts_with(['"', '\'']) { self.string()? } else { self.name()? };
                 self.space()?;
                 if !self.eat(":") {
@@ -330,6 +334,13 @@ mod tests {
         }
         refused(&format!("export const plugin = {}", "[".repeat(100_000)), "too deeply");
         refused("export const plugin = { name: 'a\n' }", "line 1: this string never ends");
+    }
+
+    /// Each field is compared with the ones before it, and this runs before anyone is asked.
+    #[test]
+    fn an_object_cant_hold_the_browser_up_with_fields() {
+        let fields: String = (0..100).map(|n| format!("k{n}: 1, ")).collect();
+        refused(&format!("export const plugin = {{ {fields}}}"), "too many fields");
     }
 
     #[test]

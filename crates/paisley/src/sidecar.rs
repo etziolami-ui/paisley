@@ -7,9 +7,10 @@
 //!   tag:PLUGIN   one engine program: starting it, watching it, saying why it stopped
 
 use crate::engine::Engine;
+use paisley_engine::PRINT_LIMIT;
 use paisley_wire::{
     from_bytes, read_frame, receive, send, write_frame, Answer, FromPlugin, Limits, LocalCall, Log, PluginCall, Run,
-    Start, StopReason, Stopped, ToBrowser, ToPlugin, ToSidecar, OUT_OF_MEMORY, VERSION,
+    Start, StopReason, Stopped, ToBrowser, ToPlugin, ToSidecar, MAX_FRAME, OUT_OF_MEMORY, VERSION,
 };
 use std::{
     collections::HashMap,
@@ -310,17 +311,22 @@ impl Plugin {
         }
         let plugin = self.start.plugin;
         match message {
+            // What goes on to the browser is a little longer than what came, and has to fit in a message.
             FromPlugin::Call(LocalCall { call, name, arguments }) => {
-                return Some(ToBrowser::Call(PluginCall { plugin, call, name, arguments }));
+                if name.len() + arguments.len() <= MAX_FRAME - CALL_BYTES {
+                    return Some(ToBrowser::Call(PluginCall { plugin, call, name, arguments }));
+                }
+                self.ending = Some((StopReason::Threw, "it made a call that is too large to pass on".into()));
+                let _ = self.child.kill();
             }
-            FromPlugin::Log(text) => return Some(ToBrowser::Log(Log { plugin, text })),
+            FromPlugin::Log(text) => return Some(ToBrowser::Log(Log { plugin, text: cut(text) })),
             FromPlugin::Waiting => {
                 self.owed = self.owed.saturating_sub(1);
                 self.busy_since = Instant::now();
             }
             // It still owes for these, so a process that says it is done and then stays is stopped.
             FromPlugin::Finished => self.ending = Some((StopReason::Finished, String::new())),
-            FromPlugin::Threw(message) => self.ending = Some((StopReason::Threw, message)),
+            FromPlugin::Threw(message) => self.ending = Some((StopReason::Threw, cut(message))),
             FromPlugin::TooSlow => self.ending = Some((StopReason::TooSlow, too_slow(limits))),
         }
         None
@@ -360,6 +366,19 @@ impl Drop for Plugin {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// What `ToBrowser::Call` takes besides the name and the arguments: its kind and four numbers.
+const CALL_BYTES: usize = 1 + 4 * 4;
+
+/// As much of an engine's text as is passed on.
+fn cut(mut text: String) -> String {
+    let mut end = text.len().min(PRINT_LIMIT);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text.truncate(end);
+    text
 }
 
 fn too_slow(limits: &Limits) -> String {

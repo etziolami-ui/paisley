@@ -22,7 +22,8 @@ Only comments and white space may come before it. TypeScript is limited to types
 **Wasm.** A module with one custom section called `paisley` that holds the same object as text.
 
 The object holds plain values only: strings in single or double quotes, numbers, `true`, `false`, `null`, arrays and
-objects. A string may escape `\\`, `\/`, `\"` and `\'`. Comments and a last comma are fine.
+objects, and an object has 64 fields at most. A string may escape `\\`, `\/`, `\"` and `\'`. Comments and a last
+comma are fine.
 
 | Field | |
 |---|---|
@@ -42,7 +43,7 @@ person should never be shown less than the plugin asked for.
   matches.
 - **Path:** starts with `/` and includes the query. `*` stands for any run of characters. The fragment is ignored.
 
-A plugin can have 30,000 of them.
+A pattern is 4,096 bytes at most, and a plugin can have 30,000 of them.
 
 ## Bytes
 

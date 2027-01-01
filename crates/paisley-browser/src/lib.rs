@@ -53,7 +53,7 @@ pub use patterns::RULE_LIMIT;
 use paisley_wire::{
     receive, send, Call, Error, ErrorCode, Hello, PluginCall, Reply, Start, ToBrowser, ToSidecar, CALLS, VERSION,
 };
-use patterns::{Pattern, Rules, TooMany};
+use patterns::{short, Pattern, Rules, TooMany};
 use std::{
     collections::BTreeMap,
     fmt, io,
@@ -358,7 +358,7 @@ impl Shared {
             return Err(error(ErrorCode::NotAllowed, "this plugin isn't installed"));
         };
         let Some(function) = CALLS.iter().find(|function| function.full_name == call.name) else {
-            return Err(error(ErrorCode::NotSupported, format!("this browser doesn't have {}", call.name)));
+            return Err(error(ErrorCode::NotSupported, format!("this browser doesn't have {}", short(&call.name))));
         };
         if !plugin.manifest.needs.iter().any(|need| need == function.needs) {
             let message = format!("{} needs {:?}, which isn't in this plugin's `needs`", call.name, function.needs);
@@ -377,7 +377,7 @@ impl Shared {
                     }
                 }
             }
-            None => Err(error(ErrorCode::NotSupported, format!("this browser doesn't have {}", call.name))),
+            None => Err(error(ErrorCode::NotSupported, format!("this browser doesn't have {}", short(&call.name)))),
         }
     }
 }
