@@ -1,8 +1,8 @@
 //! A pretend browser, for `paisley test` and `paisley check-engine`. It approves everything and loads nothing.
 
+use crate::engine::Engine;
 use paisley_browser::{Browser, InstallError, Limits, Manifest, Paisley, PluginId, State, StopReason};
 use std::{
-    path::Path,
     process::Command,
     sync::{Arc, Mutex},
     time::Duration,
@@ -37,14 +37,15 @@ impl std::ops::Deref for Pretend {
 }
 
 impl Pretend {
-    pub fn launch(engine: &Path, limits: Limits) -> Result<Pretend, String> {
-        if !engine.exists() {
-            return Err(format!("there is no engine at {}. `paisley help` says how to pick one.", engine.display()));
+    pub fn launch(engine: &Engine, limits: Limits) -> Result<Pretend, String> {
+        if !engine.path().exists() {
+            let path = engine.path().display();
+            return Err(format!("there is no engine at {path}. `paisley help` says how to pick one."));
         }
         let window = Arc::new(Window::default());
         let program = std::env::current_exe().map_err(|error| error.to_string())?;
         let mut sidecar = Command::new(program);
-        sidecar.arg("sidecar").arg("--engine").arg(engine);
+        sidecar.arg("sidecar").arg(engine.flag()).arg(engine.path());
         let paisley = Paisley::launch(&mut sidecar, limits, window.clone());
         Ok(Pretend { paisley: paisley.map_err(|error| format!("the sidecar didn't start: {error}"))?, window })
     }
@@ -126,7 +127,7 @@ const CASES: &[(&str, &str, &str, Expect)] = &[
 /// Half a second, so the slow cases are quick to check.
 const LIMITS: Limits = Limits { memory_bytes: 128 << 20, turn_millis: 500 };
 
-pub fn check_engine(engine: &Path) -> Result<(), String> {
+pub fn check_engine(engine: &Engine) -> Result<(), String> {
     let mut failed = 0;
     for (name, file_name, source, expect) in CASES {
         let browser = Pretend::launch(engine, LIMITS)?;

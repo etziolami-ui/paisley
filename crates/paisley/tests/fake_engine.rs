@@ -1,7 +1,7 @@
 //! An "engine" that does what each line of the plugin says, including things a real engine never would. It shows that
 //! the sidecar and the browser don't depend on the engine behaving.
 
-use paisley_wire::{receive, send, to_bytes, write_frame, FromPlugin, LocalCall, ToPlugin};
+use paisley_wire::{receive, send, to_bytes, write_frame, FromPlugin, LocalCall, ToPlugin, MAX_FRAME};
 use std::{
     io::{stdin, stdout, Write},
     process::exit,
@@ -37,6 +37,15 @@ fn main() {
             "block" => call("requests.block", to_bytes(&vec![rest.to_string()])),
             "call" => call(rest, Vec::new()),
             "garbled-call" => call("requests.block", vec![0xff; 3]),
+            // Each fits in a message, and what says it was wrong wouldn't if it quoted all of it.
+            "long-pattern" => call("requests.block", to_bytes(&vec!["\u{1}".repeat(MAX_FRAME / 5)])),
+            "long-name" => call(&"x".repeat(MAX_FRAME - 30), Vec::new()),
+            // Each fills a message to the top, so that passing it on takes more than a message holds.
+            "full-call" => call(&"x".repeat(MAX_FRAME - 13), Vec::new()),
+            "full-error" => {
+                say(&FromPlugin::Threw("x".repeat(MAX_FRAME - 5)));
+                return;
+            }
             "pid" => say(&FromPlugin::Log(format!("pid {}", std::process::id()))),
             "environment" => say(&FromPlugin::Log(format!("{} variables", std::env::vars().count()))),
             "crash" => exit(3),

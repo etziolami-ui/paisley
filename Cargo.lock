@@ -62,6 +62,7 @@ name = "paisley"
 version = "0.1.0"
 dependencies = [
  "paisley-browser",
+ "paisley-engine",
  "paisley-wire",
 ]
 

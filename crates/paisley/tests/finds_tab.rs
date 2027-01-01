@@ -1,4 +1,4 @@
-//! Without `--engine`, plugins run on the Tab. that is installed.
+//! Without `--engine`, plugins run on the Tab. that is installed, if it can run them.
 #![cfg(unix)]
 
 use std::{
@@ -8,15 +8,27 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
-/// A home folder where a program called `kingmaker` prints this for `--help`.
-fn home(name: &str, help: Option<&str>) -> PathBuf {
+/// A home folder with a program called `kingmaker` that answers Paisley's question the way a Tab. would: `typeof` of a
+/// global that was just deleted. `None` for no program at all.
+fn home(name: &str, deleted_global_is: Option<&str>) -> PathBuf {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = fs::remove_dir_all(&home);
     let programs = home.join(".local/bin");
     fs::create_dir_all(&programs).expect("the folder can be made");
-    if let Some(help) = help {
+    if let Some(kind) = deleted_global_is {
         let tab = programs.join("kingmaker");
-        fs::write(&tab, format!("#!/bin/sh\n[ \"$1\" = --help ] && echo '{help}'\n")).expect("it can be written");
+        let script = format!(
+            r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"id":1,'*) echo '{{"jsonrpc":"2.0","id":1,"result":{{}}}}' ;;
+    *'"id":2,'*) echo '{{"jsonrpc":"2.0","id":2,"result":{{"content":[{{"type":"text","text":"{{}}"}}]}}}}' ;;
+    *'"id":3,'*) echo '{{"jsonrpc":"2.0","id":3,"result":{{"content":[{{"type":"text","text":"{{\"ok\":true,\"value\":\"{kind}\"}}"}}]}}}}' ;;
+  esac
+done
+"#
+        );
+        fs::write(&tab, script).expect("it can be written");
         fs::set_permissions(&tab, fs::Permissions::from_mode(0o755)).expect("it can be made a program");
     }
     home
@@ -30,14 +42,14 @@ fn sidecar(home: &Path) -> Output {
 
 #[test]
 fn an_installed_tab_is_used() {
-    let output = sidecar(&home("new", Some("  kingmaker --paisley-engine   run one plugin")));
+    let output = sidecar(&home("new", Some("undefined")));
     assert!(output.status.success(), "{output:?}");
 }
 
 #[test]
 fn a_newer_tab_is_found_behind_an_old_one() {
-    let old = home("behind-old", Some("  kingmaker [URL]   open the browser window"));
-    let new = home("behind-new", Some("  kingmaker --paisley-engine   run one plugin"));
+    let old = home("behind-old", Some("function"));
+    let new = home("behind-new", Some("undefined"));
     let mut paisley = Command::new(env!("CARGO_BIN_EXE_paisley"));
     paisley.arg("sidecar").env_clear().env("HOME", new).stdin(Stdio::null());
     let path = std::env::join_paths([old.join(".local/bin"), "/bin".into(), "/usr/bin".into()]).expect("a path");
@@ -45,8 +57,8 @@ fn a_newer_tab_is_found_behind_an_old_one() {
 }
 
 #[test]
-fn an_old_tab_is_never_started() {
-    let output = sidecar(&home("old", Some("  kingmaker [URL]   open the browser window")));
+fn an_old_tab_is_not_used() {
+    let output = sidecar(&home("old", Some("function")));
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("too old to run plugins"), "{output:?}");
 }

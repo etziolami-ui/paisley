@@ -8,3 +8,8 @@ publish.workspace = true
 
 [dependencies]
 paisley-wire.workspace = true
+
+[features]
+# Counts what the program allocates and exits at the plugin's memory limit. It installs a global allocator in whatever
+# links this crate, so a browser that is its own engine turns it on in its engine program only.
+count-memory = []

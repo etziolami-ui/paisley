@@ -121,6 +121,36 @@ fn odd_calls_are_refused() {
 }
 
 #[test]
+fn a_long_mistake_doesnt_cut_off_the_sidecar() {
+    let (paisley, person) = browser();
+    for (script, code) in [("long-pattern", "BadArgument"), ("long-name", "NotSupported")] {
+        let id = install(&paisley, BLOCKER, &format!("{script}\nblock *://{script}.test/*"));
+        assert_eq!(paisley.wait(id, LONG), Some(State::Finished), "{script}");
+        let lines = person.lines(id);
+        assert!(lines[0].starts_with(code) && lines[0].len() < 2_000, "{script}: {}", lines[0].len());
+        assert_eq!(lines[1], "ok", "{script}");
+    }
+}
+
+#[test]
+fn a_message_too_big_to_pass_on_ends_only_its_plugin() {
+    let (paisley, person) = browser();
+    let other = install(&paisley, BLOCKER, "pid\nwait");
+    let pid = person.pid(other);
+    for script in ["full-call", "full-error"] {
+        let id = install(&paisley, BLOCKER, script);
+        let state = paisley.wait(id, LONG);
+        assert!(
+            matches!(&state, Some(State::Off(StopReason::Threw, why)) if why.len() <= 64 << 10),
+            "{script}: {:.200}",
+            format!("{state:?}")
+        );
+    }
+    assert_eq!(paisley.state(other), Some(State::Running));
+    assert_eq!(person.lines(other), [format!("pid {pid}")], "the router didn't have to start again");
+}
+
+#[test]
 fn a_plugin_that_breaks_gets_one_more_try() {
     let (paisley, person) = browser();
     for (script, reason) in [

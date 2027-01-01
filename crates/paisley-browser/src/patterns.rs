@@ -3,7 +3,10 @@
 //! They work like WebExtensions match patterns. `*` as the scheme means `http`, `https`, `ws` or `wss`. The host is
 //! `*`, `*.` and a name, or a name. In the path, `*` matches anything, and the query is part of the path.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    borrow::Cow,
+    collections::{HashMap, HashSet},
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Pattern {
@@ -19,11 +22,14 @@ const SCHEMES: [&str; 4] = ["http", "https", "ws", "wss"];
 impl Pattern {
     /// Reads a whole list, or says which one is wrong.
     pub fn parse_all(texts: &[String]) -> Result<Vec<Pattern>, String> {
-        let parse = |text: &String| Pattern::parse(text).map_err(|why| format!("{text:?} isn't a pattern: {why}"));
+        let parse = |text: &String| Pattern::parse(text).map_err(|why| format!("{:?} isn't a pattern: {why}", short(text)));
         texts.iter().map(parse).collect()
     }
 
     fn parse(text: &str) -> Result<Pattern, &'static str> {
+        if text.len() > PATTERN_LIMIT {
+            return Err("it is longer than 4096 bytes");
+        }
         let (scheme, rest) = text.split_once("://").ok_or("it has no `://`")?;
         let scheme = match scheme {
             "*" => None,
@@ -50,6 +56,14 @@ impl Pattern {
             return Err("write the host in its ASCII form, such as xn--bcher-kva.example");
         }
         Ok(Pattern { scheme, subdomains, host: host.to_ascii_lowercase(), path: path.to_owned() })
+    }
+}
+
+/// As much of a plugin's text as an error quotes. All of a long one might not fit in the answer.
+pub(crate) fn short(text: &str) -> Cow<'_, str> {
+    match text.char_indices().nth(200) {
+        Some((end, _)) => Cow::Owned(format!("{}...", &text[..end])),
+        None => Cow::Borrowed(text),
     }
 }
 
@@ -106,6 +120,9 @@ pub(crate) struct Rules {
     /// The same rules by plugin, so adding a list never compares every pair.
     by_plugin: HashMap<u32, HashSet<Pattern>>,
 }
+
+/// The longest pattern, in bytes.
+const PATTERN_LIMIT: usize = 4_096;
 
 /// How many patterns one plugin may have. Chrome allows an extension the same number.
 pub const RULE_LIMIT: usize = 30_000;
@@ -204,6 +221,15 @@ mod tests {
         assert!(!blocks("*://example.com/*", "https://www.example.com/"));
         assert!(blocks("*://*/ads/*", "https://any.test/ads/1"));
         assert!(blocks("http://[::1]/*", "http://[::1]:8080/a"));
+    }
+
+    /// Rules are kept in the browser, so a plugin can't make it hold as much as it likes.
+    #[test]
+    fn a_pattern_has_a_longest_length() {
+        let longest = format!("*://a.test/{}", "x".repeat(PATTERN_LIMIT - "*://a.test/".len()));
+        assert!(Pattern::parse_all(std::slice::from_ref(&longest)).is_ok());
+        let why = Pattern::parse_all(&[longest + "x"]).unwrap_err();
+        assert!(why.ends_with("isn't a pattern: it is longer than 4096 bytes") && why.len() < 1_000, "{}", why.len());
     }
 
     #[test]

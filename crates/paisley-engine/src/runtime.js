@@ -36,18 +36,32 @@
   // A Wasm plugin has no JavaScript that could use the name, and an engine may need it to be there.
   if (isWasm) language.add("WebAssembly");
   const allowed = (key) => language.has(key) || key === Symbol.toStringTag;
-  const removed = Reflect.ownKeys(globalThis).filter((key) => !allowed(key));
-  for (const key of removed) Reflect.deleteProperty(globalThis, key);
+  // A browser's global keeps most of these on its prototypes, and won't let its prototype be changed, so each object up
+  // to Object.prototype is emptied.
+  const owners = [];
+  for (let owner = globalThis; owner !== null && owner !== Object.prototype; owner = Reflect.getPrototypeOf(owner)) {
+    owners.push(owner);
+  }
+  const removed = [];
+  for (const owner of owners) {
+    for (const key of Reflect.ownKeys(owner)) {
+      if (allowed(key)) continue;
+      Reflect.deleteProperty(owner, key);
+      // An engine can also bind the name to the global itself, and drop that only when it is deleted there too.
+      Reflect.deleteProperty(globalThis, key);
+      removed.push(key);
+    }
+  }
   Reflect.setPrototypeOf(globalThis, Object.prototype);
 
   // Anything left would be a way around the permissions, so refuse to run at all. An engine can keep a second table of
   // its globals, so ask for each one by name too.
-  const names = removed.filter((key) => typeof key === "string" && /^[A-Za-z_$][\w$]*$/.test(key));
+  // Names such as `constructor` are still there afterwards, from Object.prototype.
+  const plain = (key) => typeof key === "string" && /^[A-Za-z_$][\w$]*$/.test(key) && !Reflect.has(Object.prototype, key);
+  const names = removed.filter(plain);
   const kinds = (0, eval)(`[${names.map((name) => `typeof ${name}`).join(",")}]`);
   const left = names.filter((_, index) => kinds[index] !== "undefined");
-  for (let owner = globalThis; owner !== null && owner !== Object.prototype; owner = Reflect.getPrototypeOf(owner)) {
-    left.push(...Reflect.ownKeys(owner).filter((key) => !allowed(key)));
-  }
+  for (const owner of owners) left.push(...Reflect.ownKeys(owner).filter((key) => !allowed(key)));
   if (left.length > 0) throw new Error(`this engine can't run plugins, because it still has: ${left.map(String).join(", ")}`);
 
   // ======================================================================================
